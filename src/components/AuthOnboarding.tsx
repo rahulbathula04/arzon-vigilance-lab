@@ -15,6 +15,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  Menu,
   Mic,
   Pause,
   Phone,
@@ -308,9 +309,10 @@ export function AuthOnboarding() {
   const [departmentTitle, setDepartmentTitle] = useState('PV Trainer / Mentor');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
-  const [activeSection, setActiveSection] = useState('how-it-works');
+  const [activeSection, setActiveSection] = useState('');
   const [authModalPortal, setAuthModalPortal] = useState<UserRole | null>(null);
   const [reviewsPaused, setReviewsPaused] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (firebaseUser && profile && !profile.onboardingComplete) return;
@@ -329,7 +331,14 @@ export function AuthOnboarding() {
       const el = document.getElementById(s.id);
       if (el) observer.observe(el);
     }
-    return () => observer.disconnect();
+    const onScroll = () => {
+      if (window.scrollY < 240) setActiveSection('');
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+    };
   }, [firebaseUser, profile]);
 
   // Step 2: Role-Aware Profile Submission (Student OR Admin — both require approval)
@@ -674,8 +683,39 @@ export function AuthOnboarding() {
             >
               Admin
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="lg:hidden p-2 rounded-lg bg-[#16191F] border border-[#2A303B] text-[#CBD5E1] hover:text-[#F3F6FA] hover:border-[#38BDF8]/50 cursor-pointer"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <nav
+            aria-label="Mobile section navigation"
+            className="lg:hidden border-t border-white/[0.08] bg-[#0F1114]/98 px-6 py-3 grid grid-cols-2 gap-2"
+          >
+            {NAV_SECTIONS.map((sec) => {
+              const Icon = sec.icon;
+              return (
+                <a
+                  key={sec.id}
+                  href={`#${sec.id}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#CBD5E1] bg-[#16191F] border border-[#2A303B] hover:border-[#38BDF8]/40 hover:text-[#F3F6FA]"
+                >
+                  <Icon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                  <span className="truncate">{sec.label}</span>
+                </a>
+              );
+            })}
+          </nav>
+        )}
       </header>
 
       {authError && (
@@ -880,7 +920,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 1: How It Works — Independent Spacious Section with Editorial Photography */}
-        <section id="how-it-works" className="scroll-mt-20 w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24">
+        <section id="how-it-works" className="scroll-mt-24 w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24">
           <ScrollReveal variant="up">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
               <div>
@@ -961,7 +1001,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 2: Awards, Campuses & Global Events — Compact Landscape 3x2 Gallery */}
-        <section id="proof" className="scroll-mt-20 bg-[#12151A]/65 backdrop-blur-[2px] border-y border-white/[0.08]">
+        <section id="proof" className="scroll-mt-24 bg-[#12151A]/65 backdrop-blur-[2px] border-y border-white/[0.08]">
           <div className="w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-14 lg:py-16">
             <ScrollReveal variant="up">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-7">
@@ -1020,7 +1060,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 2B: Dedicated Government Registrations & Quality Certifications */}
-        <section id="registrations" className="scroll-mt-20 border-b border-white/[0.08] bg-[#0D1015]/80">
+        <section id="registrations" className="scroll-mt-24 border-b border-white/[0.08] bg-[#0D1015]/80">
           <div className="w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-14 lg:py-16">
             <ScrollReveal variant="up">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
@@ -1098,7 +1138,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 2C: Reach & Impact — Dedicated Pre-Signup Category */}
-        <section id="reach" className="scroll-mt-20 border-b border-white/[0.08] bg-[#12151A]/65 backdrop-blur-[2px]">
+        <section id="reach" className="scroll-mt-24 border-b border-white/[0.08] bg-[#12151A]/65 backdrop-blur-[2px]">
           <div className="w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-14 lg:py-16">
             <ScrollReveal variant="up">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-7">
@@ -1146,7 +1186,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 3: Alumni — Independent Full Section with 18-Logo Marquee & Role Outcomes */}
-        <section id="alumni" className="scroll-mt-20 w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24">
+        <section id="alumni" className="scroll-mt-24 w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24">
           <ScrollReveal variant="up">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
               <div>
@@ -1210,7 +1250,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 4: Verified Google Reviews — Independent Spacious Section */}
-        <section id="reviews" className="scroll-mt-20 bg-[#12151A]/65 backdrop-blur-[2px] border-y border-white/[0.08]">
+        <section id="reviews" className="scroll-mt-24 bg-[#12151A]/65 backdrop-blur-[2px] border-y border-white/[0.08]">
           <div className="w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24">
             <ScrollReveal variant="up">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
@@ -1351,7 +1391,7 @@ export function AuthOnboarding() {
         </section>
 
         {/* SECTION 5: Programme Mentor & Community */}
-        <section id="mentor" className="scroll-mt-20 w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24 space-y-16">
+        <section id="mentor" className="scroll-mt-24 w-full max-w-[1280px] mx-auto px-6 lg:px-10 py-20 lg:py-24 space-y-16">
           <ScrollReveal variant="up">
             <div className="mb-8">
               <p className="text-sm font-medium text-[#38BDF8] mb-2">Guided By Experience</p>
