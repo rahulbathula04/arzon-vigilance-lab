@@ -27,6 +27,7 @@ import {
   gradeIcsrSubmission,
   MIN_PASS_ACCURACY_TO_UNLOCK,
   REQUIRED_CASES_PER_WEEK,
+  safeSerializeJson,
   type WeekUnlockProgress,
 } from '../lib/pvEngine';
 import type {
@@ -119,7 +120,7 @@ interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const { authReady, firebaseUser, profile, isTrainer, touchActivity } = useAuth();
+  const { authReady, firebaseUser, profile, isTrainer, isApproved, touchActivity } = useAuth();
   const [loading, setLoading] = useState(true);
   const [caseWorks, setCaseWorks] = useState<Record<string, CaseWorkRecord>>({});
   const [literature, setLiterature] = useState<LiteratureWorkspaceState>(DEFAULT_LIT_STATE);
@@ -134,7 +135,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const onboardingComplete = profile?.onboardingComplete;
 
   useEffect(() => {
-    if (!authReady || !uid || !onboardingComplete) {
+    if (!authReady || !uid || !onboardingComplete || !isApproved) {
       setLoading(false);
       return;
     }
@@ -259,7 +260,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [authReady, uid, onboardingComplete]);
+  }, [authReady, uid, onboardingComplete, isApproved]);
 
   const showSaved = useCallback((label: string) => {
     setSaveStatus(label);
@@ -294,7 +295,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const isFinalExam = Boolean(spec.isFinalExam);
       const existing = caseWorks[caseId];
       const status: 'draft' | 'submitted' | 'graded' = submitForGrade ? 'graded' : existing?.status === 'graded' ? 'graded' : 'draft';
-      const serialized = JSON.stringify({ payload, grade }).slice(0, 59500);
+      const serialized = safeSerializeJson({ payload, grade }, 59500);
       const path = `users/${uid}/caseWork/${caseId}`;
 
       try {
@@ -349,7 +350,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (!uid) return;
       const screenedCount = Object.values(next.screenings).filter((s) => s.decision !== 'unscreened').length;
       const includedCount = Object.values(next.screenings).filter((s) => s.decision === 'include' || s.decision === 'escalate').length;
-      const serialized = JSON.stringify(next).slice(0, 59500);
+      const serialized = safeSerializeJson(next, 59500);
       const path = `users/${uid}/workspace/literature`;
       try {
         const ref = doc(db, 'users', uid, 'workspace', 'literature');
@@ -383,7 +384,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const saveOps = useCallback(
     async (next: OpsQualityWorkspaceState) => {
       if (!uid) return;
-      const serialized = JSON.stringify(next).slice(0, 59500);
+      const serialized = safeSerializeJson(next, 59500);
       const path = `users/${uid}/workspace/ops`;
       try {
         const ref = doc(db, 'users', uid, 'workspace', 'ops');
@@ -417,7 +418,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const saveAssessment = useCallback(
     async (next: AssessmentWorkspaceState) => {
       if (!uid) return;
-      const serialized = JSON.stringify(next).slice(0, 39500);
+      const serialized = safeSerializeJson(next, 39500);
       const path = `users/${uid}/workspace/assessment`;
       try {
         const ref = doc(db, 'users', uid, 'workspace', 'assessment');

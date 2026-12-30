@@ -1,22 +1,37 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, LogOut, MailCheck, RefreshCw, ShieldAlert } from 'lucide-react';
 import { AppShell } from './components/AppShell';
 import { ArzonBrandLockup } from './components/ArzonBrand';
-import { AssessmentHub } from './components/AssessmentHub';
 import { AuthOnboarding } from './components/AuthOnboarding';
-import { CaseLibrary } from './components/CaseLibrary';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { IcsrWorkbench } from './components/IcsrWorkbench';
-import { LiteratureDesk } from './components/LiteratureDesk';
-import { OpsQualityDesk } from './components/OpsQualityDesk';
-import { OrgAdminPortal } from './components/OrgAdminPortal';
 import { OverviewDashboard } from './components/OverviewDashboard';
-import { PlatformGuide } from './components/PlatformGuide';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './contexts/WorkspaceContext';
 import { SYNTHETIC_CASES } from './data/cases';
 import { LITERATURE_ABSTRACTS } from './data/literatureAndQuiz';
 import type { AppView } from './types/pv';
+
+const AssessmentHub = lazy(() => import('./components/AssessmentHub').then((m) => ({ default: m.AssessmentHub })));
+const CaseLibrary = lazy(() => import('./components/CaseLibrary').then((m) => ({ default: m.CaseLibrary })));
+const IcsrWorkbench = lazy(() => import('./components/IcsrWorkbench').then((m) => ({ default: m.IcsrWorkbench })));
+const LiteratureDesk = lazy(() => import('./components/LiteratureDesk').then((m) => ({ default: m.LiteratureDesk })));
+const OpsQualityDesk = lazy(() => import('./components/OpsQualityDesk').then((m) => ({ default: m.OpsQualityDesk })));
+const OrgAdminPortal = lazy(() => import('./components/OrgAdminPortal').then((m) => ({ default: m.OrgAdminPortal })));
+const PlatformGuide = lazy(() => import('./components/PlatformGuide').then((m) => ({ default: m.PlatformGuide })));
+
+const VALID_VIEWS: AppView[] = ['overview', 'library', 'icsr', 'literature', 'ops', 'assessment', 'guide', 'admin'];
+
+function parseHashRoute(): { view: AppView; caseId?: string } {
+  try {
+    const raw = window.location.hash.replace(/^#\/?/, '');
+    if (!raw) return { view: 'overview' };
+    const [seg, param] = raw.split('/');
+    const view = VALID_VIEWS.includes(seg as AppView) ? (seg as AppView) : 'overview';
+    return { view, caseId: param ? decodeURIComponent(param) : undefined };
+  } catch {
+    return { view: 'overview' };
+  }
+}
 
 const BREADCRUMBS: Record<AppView, string> = {
   overview: 'Overview',
@@ -44,13 +59,38 @@ function AppContent() {
     signOut,
   } = useAuth();
   const { loading } = useWorkspace();
-  const [activeView, setActiveView] = useState<AppView>('overview');
-  const [selectedCaseId, setSelectedCaseId] = useState<string>(SYNTHETIC_CASES[0].id);
+  const initialRoute = parseHashRoute();
+  const [activeView, setActiveView] = useState<AppView>(initialRoute.view);
+  const [selectedCaseId, setSelectedCaseId] = useState<string>(
+    initialRoute.caseId && SYNTHETIC_CASES.some((c) => c.id === initialRoute.caseId)
+      ? initialRoute.caseId
+      : SYNTHETIC_CASES[0].id
+  );
   const [libraryFocusWeek, setLibraryFocusWeek] = useState<number | 'all'>('all');
   const [checking, setChecking] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState('');
   const [verifyError, setVerifyError] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = parseHashRoute();
+      setActiveView(next.view);
+      if (next.caseId && SYNTHETIC_CASES.some((c) => c.id === next.caseId)) {
+        setSelectedCaseId(next.caseId);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const targetHash =
+      activeView === 'icsr' ? `#icsr/${encodeURIComponent(selectedCaseId)}` : `#${activeView}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  }, [activeView, selectedCaseId]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -258,34 +298,45 @@ function AppContent() {
             <div className="h-44 bg-[#16191F] border border-[#2A303B] rounded-xl animate-pulse" />
           </div>
         </div>
-      ) : activeView === 'overview' ? (
-        <OverviewDashboard
-          onNavigate={setActiveView}
-          onOpenCase={handleOpenCase}
-          onOpenWeek={handleOpenWeek}
-        />
-      ) : activeView === 'library' ? (
-        <CaseLibrary
-          onOpenCase={handleOpenCase}
-          initialWeek={libraryFocusWeek}
-          onClearInitialWeek={() => setLibraryFocusWeek('all')}
-        />
-      ) : activeView === 'icsr' ? (
-        <IcsrWorkbench
-          selectedCaseId={selectedCaseId}
-          onSelectCase={setSelectedCaseId}
-          onOpenLibrary={() => setActiveView('library')}
-        />
-      ) : activeView === 'literature' ? (
-        <LiteratureDesk onOpenCase={handleOpenCase} onNavigate={setActiveView} />
-      ) : activeView === 'ops' ? (
-        <OpsQualityDesk onNavigate={setActiveView} />
-      ) : activeView === 'assessment' ? (
-        <AssessmentHub onOpenCase={handleOpenCase} />
-      ) : activeView === 'guide' ? (
-        <PlatformGuide onNavigate={setActiveView} />
       ) : (
-        <OrgAdminPortal />
+        <Suspense
+          fallback={
+            <div className="max-w-[1260px] mx-auto space-y-4">
+              <div className="h-24 bg-[#16191F] border border-[#2A303B] rounded-xl animate-pulse" />
+              <div className="h-64 bg-[#16191F] border border-[#2A303B] rounded-xl animate-pulse" />
+            </div>
+          }
+        >
+          {activeView === 'overview' ? (
+            <OverviewDashboard
+              onNavigate={setActiveView}
+              onOpenCase={handleOpenCase}
+              onOpenWeek={handleOpenWeek}
+            />
+          ) : activeView === 'library' ? (
+            <CaseLibrary
+              onOpenCase={handleOpenCase}
+              initialWeek={libraryFocusWeek}
+              onClearInitialWeek={() => setLibraryFocusWeek('all')}
+            />
+          ) : activeView === 'icsr' ? (
+            <IcsrWorkbench
+              selectedCaseId={selectedCaseId}
+              onSelectCase={setSelectedCaseId}
+              onOpenLibrary={() => setActiveView('library')}
+            />
+          ) : activeView === 'literature' ? (
+            <LiteratureDesk onOpenCase={handleOpenCase} onNavigate={setActiveView} />
+          ) : activeView === 'ops' ? (
+            <OpsQualityDesk onNavigate={setActiveView} />
+          ) : activeView === 'assessment' ? (
+            <AssessmentHub onOpenCase={handleOpenCase} />
+          ) : activeView === 'guide' ? (
+            <PlatformGuide onNavigate={setActiveView} />
+          ) : (
+            <OrgAdminPortal />
+          )}
+        </Suspense>
       )}
     </AppShell>
   );

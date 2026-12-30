@@ -112,6 +112,15 @@ export function IcsrWorkbench({
     setWorkTab('validity');
   }, [activeCase.id]);
 
+  useEffect(() => {
+    if (dirty) return;
+    const saved = caseWorks[activeCase.id];
+    if (saved) {
+      setPayload(saved.payload);
+      setGrade(saved.grade);
+    }
+  }, [caseWorks, activeCase.id, dirty]);
+
   const update = <K extends keyof IcsrPayload>(field: K, value: IcsrPayload[K]) => {
     setPayload((prev) => ({ ...prev, [field]: value }));
     setDirty(true);

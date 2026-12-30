@@ -143,7 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const loadOrInitProfile = useCallback(async (u: User) => {
+  const loadOrInitProfile = useCallback(async (u: User): Promise<{ allowed: boolean; error?: string }> => {
     const userPath = `users/${u.uid}`;
     const isPrimarySuperAdmin =
       u.emailVerified && u.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
@@ -175,9 +175,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!isSa && attemptedRole && attemptedRole !== accountCategory) {
           const lockedLabel = accountCategory === 'admin' ? 'Admin' : 'Student';
           const triedLabel = attemptedRole === 'admin' ? 'Admin' : 'Student';
-          setAuthError(
-            `This Google account is already registered as a ${lockedLabel} account and cannot sign in or apply under the ${triedLabel} category. Only the Super Admin (${PRIMARY_ADMIN_EMAIL}) can change an account's category.`
-          );
+          const errMsg = `This account is already registered as a ${lockedLabel} account and cannot sign in or apply under the ${triedLabel} category. Only the Super Admin (${PRIMARY_ADMIN_EMAIL}) can change an account's category.`;
+          setAuthError(errMsg);
           setSelectedPortal(accountCategory);
           setHasExistingDoc(false);
           setLockedCategory(null);
@@ -185,7 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setInSuperAdminRegistry(false);
           setInAdminRegistry(false);
           await firebaseSignOut(auth);
-          return;
+          return { allowed: false, error: errMsg };
         }
 
         setInSuperAdminRegistry(hasSaDoc);
@@ -268,6 +267,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           recommendationTag: 'none',
         });
       }
+      return { allowed: true };
     } catch (err) {
       activePortalAttemptRef.current = null;
       handleFirestoreError(err, OperationType.GET, userPath);
@@ -339,7 +339,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSigningIn(true);
       setAuthError('');
       try {
-        await signInWithPopup(auth, googleProvider);
+        const cred = await signInWithPopup(auth, googleProvider);
+        if (cred.user.emailVerified && portalChoice) {
+          const check = await loadOrInitProfile(cred.user);
+          if (!check.allowed) {
+            return false;
+          }
+        }
         return true;
       } catch (err) {
         activePortalAttemptRef.current = null;
@@ -349,7 +355,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSigningIn(false);
       }
     },
-    [setSelectedPortal]
+    [setSelectedPortal, loadOrInitProfile]
   );
 
   const signInWithEmail = useCallback(
@@ -363,7 +369,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSigningIn(true);
       setAuthError('');
       try {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        if (cred.user.emailVerified) {
+          const check = await loadOrInitProfile(cred.user);
+          if (!check.allowed) {
+            return { ok: false, error: check.error };
+          }
+        }
         return { ok: true };
       } catch (err) {
         activePortalAttemptRef.current = null;
@@ -373,7 +385,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSigningIn(false);
       }
     },
-    [setSelectedPortal]
+    [setSelectedPortal, loadOrInitProfile]
   );
 
   const signUpWithEmail = useCallback(

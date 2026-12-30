@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -30,6 +30,9 @@ export function LiteratureDesk({
     project2LockReason,
   } = useWorkspace();
   const [draft, setDraft] = useState<LiteratureWorkspaceState>(literature);
+  useEffect(() => {
+    setDraft(literature);
+  }, [literature]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'unscreened' | 'include' | 'exclude' | 'escalate'>('all');
   const [selectedId, setSelectedId] = useState(LITERATURE_ABSTRACTS[0].id);
@@ -109,10 +112,25 @@ export function LiteratureDesk({
 
   const handleAddLog = () => {
     if (!newQuery.trim()) return;
-    const hitCount = LITERATURE_ABSTRACTS.filter((a) =>
-      a.title.toLowerCase().includes(newQuery.toLowerCase().replace(/["()*]/g, '').split(/\s+/)[0] || '') ||
-      a.abstract.toLowerCase().includes(newQuery.toLowerCase().replace(/["()*]/g, '').split(/\s+/)[0] || '')
-    ).length;
+    const raw = newQuery.trim();
+    const cleanTerms = (s: string) =>
+      s
+        .replace(/["()]/g, '')
+        .split(/\s+AND\s+/i)
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+    const notSplit = raw.split(/\s+NOT\s+/i);
+    const includeBranches = notSplit[0].split(/\s+OR\s+/i);
+    const excludedTerms = notSplit.slice(1).flatMap(cleanTerms);
+
+    const hitCount = LITERATURE_ABSTRACTS.filter((a) => {
+      const hay = `${a.title} ${a.abstract} ${a.keywords.join(' ')} ${a.authors}`.toLowerCase();
+      if (excludedTerms.some((t) => hay.includes(t))) return false;
+      return includeBranches.some((branch) => {
+        const terms = cleanTerms(branch);
+        return terms.length > 0 && terms.every((t) => hay.includes(t));
+      });
+    }).length;
     setDraft((prev) => ({
       ...prev,
       searchLogs: [
@@ -134,7 +152,11 @@ export function LiteratureDesk({
     const header = 'ID,Title,Journal,Decision,DuplicateChecked,DuplicateMatch,Rationale\n';
     const rows = LITERATURE_ABSTRACTS.map((a) => {
       const e = getEntry(a.id);
-      const esc = (s: string) => `"${(s || '').replace(/"/g, '""')}"`;
+      const esc = (s: string) => {
+        const raw = String(s || '');
+        const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
       return [a.id, esc(a.title), esc(a.journal), e.decision, e.duplicateCheckDone, esc(e.duplicateMatchId), esc(e.rationale)].join(',');
     }).join('\n');
     downloadTextFile('Arzons_PV_Tool_Project2_Literature_Register.csv', header + rows, 'text/csv');

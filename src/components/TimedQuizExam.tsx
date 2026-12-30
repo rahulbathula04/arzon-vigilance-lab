@@ -56,6 +56,61 @@ export function TimedQuizExam() {
 
   const timerRef = useRef<number | null>(null);
   const submittedRef = useRef(false);
+  const startedAtRef = useRef<number>(Date.now());
+  const draftKey = `arzon_pv_quiz_draft_${firebaseUser?.uid || 'anon'}`;
+
+  // Restore in-progress exam across page refresh
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        attemptSeed?: string;
+        startedAtMs?: number;
+        answers?: Record<string, number>;
+        flagged?: Record<string, boolean>;
+        currentIdx?: number;
+      };
+      if (!saved?.attemptSeed || !saved?.startedAtMs) return;
+      const elapsed = Math.floor((Date.now() - saved.startedAtMs) / 1000);
+      const remaining = EXAM_DURATION_SECONDS - elapsed;
+      if (remaining <= 0) {
+        window.sessionStorage.removeItem(draftKey);
+        return;
+      }
+      const prepared = buildShuffledExam(QUIZ_QUESTION_BANK, saved.attemptSeed, EXAM_QUESTION_COUNT);
+      submittedRef.current = false;
+      startedAtRef.current = saved.startedAtMs;
+      setAttemptSeed(saved.attemptSeed);
+      setQuestions(prepared);
+      setAnswers(saved.answers || {});
+      setFlagged(saved.flagged || {});
+      setCurrentIdx(Math.min(prepared.length - 1, Math.max(0, saved.currentIdx || 0)));
+      setSecondsLeft(remaining);
+      setMode('active');
+    } catch {
+      // ignore corrupt storage
+    }
+  }, [draftKey]);
+
+  // Persist active exam state on change
+  useEffect(() => {
+    if (mode !== 'active' || !attemptSeed) return;
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          attemptSeed,
+          startedAtMs: startedAtRef.current,
+          answers,
+          flagged,
+          currentIdx,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [mode, attemptSeed, answers, flagged, currentIdx, draftKey]);
 
   const bankCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -98,13 +153,18 @@ export function TimedQuizExam() {
           quizTotalQuestions: total,
         });
 
+        try {
+          window.sessionStorage.removeItem(draftKey);
+        } catch {
+          // ignore
+        }
         setLastResult({ score, correct, total, timeSpentSec, timedOut });
         setMode('review');
       } finally {
         setSaving(false);
       }
     },
-    [answers, assessment, attemptSeed, questions, saveAssessment, secondsLeft]
+    [answers, assessment, attemptSeed, draftKey, questions, saveAssessment, secondsLeft]
   );
 
   // Live countdown ticker when exam is active
@@ -141,6 +201,7 @@ export function TimedQuizExam() {
     const prepared = buildShuffledExam(QUIZ_QUESTION_BANK, newSeed, EXAM_QUESTION_COUNT);
 
     submittedRef.current = false;
+    startedAtRef.current = Date.now();
     setAttemptSeed(newSeed);
     setQuestions(prepared);
     setAnswers({});

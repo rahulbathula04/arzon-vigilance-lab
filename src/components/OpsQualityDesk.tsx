@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -35,6 +35,9 @@ export function OpsQualityDesk({ onNavigate }: { onNavigate?: (v: AppView) => vo
     totalLitCount,
   } = useWorkspace();
   const [draft, setDraft] = useState<OpsQualityWorkspaceState>(ops);
+  useEffect(() => {
+    setDraft(ops);
+  }, [ops]);
   const [tab, setTab] = useState<OpsTab>('queue');
   const [saving, setSaving] = useState(false);
 
@@ -151,7 +154,11 @@ const CAPA_TEMPLATE = {
 
   const exportQueueCsv = () => {
     const header = 'CaseRef,DrugEvent,Source,Country,DayZero,DueDate,Seriousness,Status,Owner,MissingDetails\n';
-    const esc = (s: string) => `"${(s || '').replace(/"/g, '""')}"`;
+    const esc = (s: string) => {
+      const raw = String(s || '');
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const body = draft.queue
       .map((i) =>
         [i.caseRef, esc(i.drugEvent), esc(i.source), i.country, i.dayZero, i.dueDate, i.seriousness, i.status, esc(i.owner), esc(i.missingDetails)].join(',')

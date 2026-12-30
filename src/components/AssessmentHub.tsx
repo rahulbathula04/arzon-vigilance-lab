@@ -110,8 +110,10 @@ export function AssessmentHub({ onOpenCase }: { onOpenCase: (caseId: string) => 
         </div>
       </div>
 
-      {/* Tab 1: Closed Timed & Shuffled 360-Question Exam */}
-      {tab === 'quiz' && <TimedQuizExam />}
+      {/* Tab 1: Closed Timed & Shuffled 360-Question Exam (kept mounted to preserve active timer/answers) */}
+      <div className={tab === 'quiz' ? '' : 'hidden'}>
+        <TimedQuizExam />
+      </div>
 
       {/* Tab 2: Week 11 Safety Trend / Signal Detection Lab */}
       {tab === 'signal' && (

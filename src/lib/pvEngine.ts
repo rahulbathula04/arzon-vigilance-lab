@@ -219,40 +219,41 @@ export function gradeIcsrSubmission(c: SyntheticCase, p: IcsrPayload): CaseGrade
 
   // If gold is INVALID, focus grading on recognizing missing criteria and not forcing Day Zero
   if (!g.isValidIcsr) {
+    const validityAnswered = p.isValidIcsr === 'yes' || p.isValidIcsr === 'no';
     check(
       'hasPatient',
       'Identifiable Patient Check',
-      p.hasPatient === g.hasPatient,
+      validityAnswered && p.hasPatient === g.hasPatient,
       false,
       'Missing',
-      p.hasPatient ? 'Checked present' : 'Missing',
+      p.hasPatient ? 'Checked present' : validityAnswered ? 'Missing' : 'Unanswered',
       'No age, sex, or initials were supplied.'
     );
     check(
       'hasReporter',
       'Identifiable Reporter Check',
-      p.hasReporter === g.hasReporter,
+      validityAnswered && p.hasReporter === g.hasReporter,
       false,
       'Missing',
-      p.hasReporter ? 'Checked present' : 'Missing',
+      p.hasReporter ? 'Checked present' : validityAnswered ? 'Missing' : 'Unanswered',
       'Anonymous submission has no name, email, or phone.'
     );
     check(
       'hasProduct',
       'Specific Suspect Product Check',
-      p.hasProduct === g.hasProduct,
+      validityAnswered && p.hasProduct === g.hasProduct,
       false,
       'Missing',
-      p.hasProduct ? 'Checked present' : 'Missing',
+      p.hasProduct ? 'Checked present' : validityAnswered ? 'Missing' : 'Unanswered',
       '“A blood pressure tablet” does not uniquely identify which product was taken.'
     );
     check(
       'dayZero',
       'Day Zero Clock Handling',
-      !p.dayZero.trim(),
+      validityAnswered && !p.dayZero.trim(),
       true,
       'Blank (clock NOT started)',
-      p.dayZero || 'Blank',
+      p.dayZero || (validityAnswered ? 'Blank' : 'Unanswered'),
       'Never start the Day Zero regulatory clock on an invalid report.'
     );
     check(
@@ -606,4 +607,14 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export function safeSerializeJson(value: unknown, maxLength: number): string {
+  const serialized = JSON.stringify(value);
+  if (serialized.length > maxLength) {
+    throw new Error(
+      `Data exceeds the ${Math.round(maxLength / 1000)} KB storage limit (${Math.round(serialized.length / 1000)} KB). Please shorten long text fields and try again.`
+    );
+  }
+  return serialized;
 }

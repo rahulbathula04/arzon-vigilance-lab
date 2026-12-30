@@ -20,6 +20,7 @@ import {
   computeWeekUnlockStatus,
   INACTIVITY_THRESHOLD_DAYS,
   MIN_PASS_ACCURACY_TO_UNLOCK,
+  safeSerializeJson,
 } from './pvEngine';
 import type {
   ApprovalStatus,
@@ -456,7 +457,7 @@ export async function resetStudentQuizAttempt(
     };
     await updateDoc(ref, {
       quizScore: 0,
-      payloadJson: JSON.stringify(nextPayload).slice(0, 39500),
+      payloadJson: safeSerializeJson(nextPayload, 39500),
       updatedAt: serverTimestamp(),
     });
   }
@@ -477,12 +478,12 @@ export async function loadCohortMonitoringData(isSuperAdmin: boolean): Promise<{
   auditLogs: AuditLogRecord[];
 }> {
   const [usersSnap, remindersSnap, reviewsSnap, adminsSnap, superAdminsSnap, auditSnap] = await Promise.all([
-    getDocs(query(collection(db, 'users'), limit(120))),
-    getDocs(query(collection(db, 'reminders'), limit(200))).catch(() => null),
-    getDocs(query(collection(db, 'trainerReviews'), limit(120))).catch(() => null),
-    getDocs(query(collection(db, 'admins'), limit(50))).catch(() => null),
+    getDocs(query(collection(db, 'users'), limit(1000))),
+    getDocs(query(collection(db, 'reminders'), limit(1000))).catch(() => null),
+    getDocs(query(collection(db, 'trainerReviews'), limit(1000))).catch(() => null),
+    getDocs(query(collection(db, 'admins'), limit(100))).catch(() => null),
     getDocs(query(collection(db, 'superAdmins'), limit(10))).catch(() => null),
-    isSuperAdmin ? getDocs(query(collection(db, 'auditLogs'), limit(120))).catch(() => null) : Promise.resolve(null),
+    isSuperAdmin ? getDocs(query(collection(db, 'auditLogs'), limit(200))).catch(() => null) : Promise.resolve(null),
   ]);
 
   const remindersByStudent: Record<string, { total: number; unread: number }> = {};
@@ -512,8 +513,11 @@ export async function loadCohortMonitoringData(isSuperAdmin: boolean): Promise<{
   const pendingAdmins: UserProfile[] = [];
   const rows: StudentCohortRow[] = [];
 
-  await Promise.all(
-    usersSnap.docs.map(async (uDoc) => {
+  const USER_BATCH_SIZE = 25;
+  for (let i = 0; i < usersSnap.docs.length; i += USER_BATCH_SIZE) {
+    const batchDocs = usersSnap.docs.slice(i, i + USER_BATCH_SIZE);
+    await Promise.all(
+      batchDocs.map(async (uDoc) => {
       const d = uDoc.data();
       const createdAtIso = d.createdAt?.toDate?.()?.toISOString?.() || undefined;
       const updatedAtIso = d.updatedAt?.toDate?.()?.toISOString?.() || createdAtIso;
@@ -620,23 +624,42 @@ export async function loadCohortMonitoringData(isSuperAdmin: boolean): Promise<{
 
       const quizScore = asmSnap.exists() ? Number(asmSnap.data().quizScore || 0) : null;
       let quizSubmitted = false;
+      let vivaSelfChecked = 0;
       if (asmSnap.exists()) {
         try {
           const parsedAsm = JSON.parse(String(asmSnap.data().payloadJson || '{}'));
           quizSubmitted = Boolean(parsedAsm.quizSubmitted);
+          if (parsedAsm.vivaSelfChecks && typeof parsedAsm.vivaSelfChecks === 'object') {
+            vivaSelfChecked = Object.values(parsedAsm.vivaSelfChecks).filter(Boolean).length;
+          }
         } catch {
           quizSubmitted = false;
         }
       }
 
-      const caseRatio = Math.min(1, passedCount / 22);
-      const litRatio = Math.min(1, screenedCount / Math.max(1, LITERATURE_ABSTRACTS.length));
-      const opsRatio = Math.min(1, (opsCapaCount > 0 ? 0.5 : 0) + (opsQcCount > 0 ? 0.5 : 0));
-      const quizRatio = quizSubmitted ? Math.min(1, (quizScore || 0) / 100) : 0;
-      const finalRatio = finalExamScore !== null && finalExamScore >= 90 ? 1 : 0;
-      const completionPct = Math.round(
-        caseRatio * 45 + litRatio * 20 + opsRatio * 15 + quizRatio * 10 + finalRatio * 10
+      // Align with WorkspaceContext.computeWeightedProgress (15% Knowledge + 35% ICSR + 15% Lit + 20% Ops + 15% Viva)
+      const knowledgePts = quizSubmitted ? Math.round(((quizScore || 0) / 100) * 15) : 0;
+      const gradedPracticeList = Object.values(cwMap).filter(
+        (cw) => !cw.isFinalExam && cw.status === 'graded'
       );
+      const avgPractice =
+        gradedPracticeList.length > 0
+          ? gradedPracticeList.reduce((acc, c) => acc + c.accuracyScore, 0) / gradedPracticeList.length
+          : 0;
+      const coverageBonus = Math.min(1, gradedPracticeList.length / 3);
+      const icsrRaw =
+        finalExamScore !== null
+          ? avgPractice * 0.5 + finalExamScore * 0.5
+          : avgPractice * coverageBonus;
+      const icsrPts = Math.min(35, Math.round((icsrRaw / 100) * 35));
+      const litPts = Math.min(15, Math.round((screenedCount / Math.max(1, LITERATURE_ABSTRACTS.length)) * 15));
+      const opsPts = opsSnap.exists()
+        ? Math.min(20, Math.round((Math.min(1, opsCapaCount / 2) * 0.5 + (opsQcCount > 0 ? 0.5 : 0)) * 20))
+        : 0;
+      const vivaPts = reviewsMap[uDoc.id]
+        ? Math.min(15, Math.round(reviewsMap[uDoc.id].vivaScore))
+        : Math.min(12, Math.round((vivaSelfChecked / 8) * 10));
+      const completionPct = Math.min(100, knowledgePts + icsrPts + litPts + opsPts + vivaPts);
 
       const effectiveLastActive = lastActiveAtIso || createdAtIso || new Date().toISOString();
       const daysInactive = computeDaysInactive(effectiveLastActive);
@@ -668,8 +691,9 @@ export async function loadCohortMonitoringData(isSuperAdmin: boolean): Promise<{
         remindersSent: remindersByStudent[uDoc.id]?.total || 0,
         unreadReminders: remindersByStudent[uDoc.id]?.unread || 0,
       });
-    })
-  );
+      })
+    );
+  }
 
   rows.sort((a, b) => {
     if (a.isInactive !== b.isInactive) return a.isInactive ? -1 : 1;
@@ -744,11 +768,11 @@ async function collectCleanSlateRefs(actor: StaffActor): Promise<{
 
   const primaryLower = PRIMARY_ADMIN_EMAIL.toLowerCase();
   const [usersSnap, adminsSnap, saSnap, reviewsSnap, remindersSnap] = await Promise.all([
-    getDocs(query(collection(db, 'users'), limit(500))),
+    getDocs(query(collection(db, 'users'), limit(1000))),
     getDocs(query(collection(db, 'admins'), limit(200))),
     getDocs(query(collection(db, 'superAdmins'), limit(20))),
-    getDocs(query(collection(db, 'trainerReviews'), limit(500))),
-    getDocs(query(collection(db, 'reminders'), limit(500))),
+    getDocs(query(collection(db, 'trainerReviews'), limit(1000))),
+    getDocs(query(collection(db, 'reminders'), limit(1000))),
   ]);
 
   const childRefs: DocumentReference[] = [];
@@ -767,24 +791,28 @@ async function collectCleanSlateRefs(actor: StaffActor): Promise<{
     (d) => String(d.data().email || '').toLowerCase() !== primaryLower
   );
 
-  await Promise.all(
-    targetUserDocs.map(async (uDoc) => {
-      summary.users += 1;
-      topLevelRefs.push(uDoc.ref);
-      const [cwSnap, wsSnap] = await Promise.all([
-        getDocs(query(collection(db, `users/${uDoc.id}/caseWork`), limit(200))),
-        getDocs(query(collection(db, `users/${uDoc.id}/workspace`), limit(50))),
-      ]);
-      cwSnap.forEach((c) => {
-        summary.caseWorkDocs += 1;
-        childRefs.push(c.ref);
-      });
-      wsSnap.forEach((w) => {
-        summary.workspaceDocs += 1;
-        childRefs.push(w.ref);
-      });
-    })
-  );
+  const CLEAN_BATCH_SIZE = 25;
+  for (let i = 0; i < targetUserDocs.length; i += CLEAN_BATCH_SIZE) {
+    const batch = targetUserDocs.slice(i, i + CLEAN_BATCH_SIZE);
+    await Promise.all(
+      batch.map(async (uDoc) => {
+        summary.users += 1;
+        topLevelRefs.push(uDoc.ref);
+        const [cwSnap, wsSnap] = await Promise.all([
+          getDocs(query(collection(db, `users/${uDoc.id}/caseWork`), limit(200))),
+          getDocs(query(collection(db, `users/${uDoc.id}/workspace`), limit(50))),
+        ]);
+        cwSnap.forEach((c) => {
+          summary.caseWorkDocs += 1;
+          childRefs.push(c.ref);
+        });
+        wsSnap.forEach((w) => {
+          summary.workspaceDocs += 1;
+          childRefs.push(w.ref);
+        });
+      })
+    );
+  }
 
   adminsSnap.forEach((d) => {
     if (String(d.data().email || '').toLowerCase() !== primaryLower) {

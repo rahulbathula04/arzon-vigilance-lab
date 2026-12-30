@@ -33,7 +33,7 @@ service cloud.firestore {
     // Only 2 Super Admins allowed: primary bootstrapped email + 1 approved Super Admin seat
     function isSuperAdmin() {
       return isVerified() && (
-        request.auth.token.email == 'manideepnamani@gmail.com' ||
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'manideepnamani@gmail.com') ||
         exists(/databases/$(database)/documents/superAdmins/$(request.auth.uid))
       );
     }
@@ -177,7 +177,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && getAfter(/databases/$(database)/documents/orgConfig/superAdmins).data.uids.size() <= 2;
       allow delete: if isSuperAdmin() && isValidId(saUid)
-        && existing().email != 'manideepnamani@gmail.com';
+        && existing().email is string && existing().email.lower() != 'manideepnamani@gmail.com';
       allow update: if false;
     }
 
@@ -245,7 +245,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'cohort', 'unlockedWeekOverride', 'recommendationTag', 'leadershipNote', 'updatedAt']))
         );
       allow delete: if isSuperAdmin() && isValidId(userId)
-        && existing().email != 'manideepnamani@gmail.com';
+        && existing().email is string && existing().email.lower() != 'manideepnamani@gmail.com';
 
       // Subcollection: ICSR Case Work
       match /caseWork/{caseId} {

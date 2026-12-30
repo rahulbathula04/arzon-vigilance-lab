@@ -48,7 +48,6 @@ import {
   type StudentCohortRow,
 } from '../lib/adminOps';
 import { db, PRIMARY_ADMIN_EMAIL } from '../lib/firebase';
-import { downloadNonPharmaGuidePdf } from '../lib/nonPharmaGuidePdf';
 import { INACTIVITY_THRESHOLD_DAYS } from '../lib/pvEngine';
 import type {
   AuditLogRecord,
@@ -511,7 +510,8 @@ export function OrgAdminPortal() {
           )}
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              const { downloadNonPharmaGuidePdf } = await import('../lib/nonPharmaGuidePdf');
               downloadNonPharmaGuidePdf();
               showToast('Downloaded Arzon Vigilance Lab Non-Pharma Guide (PDF)');
             }}
