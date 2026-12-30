@@ -196,7 +196,7 @@ export function HeroCasePreview() {
       </div>
 
       {/* Active Simulated Case Stage */}
-      <div key={current.id} className="view-enter flex-1 p-5 sm:p-6 flex flex-col justify-between gap-5">
+      <div className="flex-1 p-5 sm:p-6 flex flex-col justify-between gap-5">
         <div>
           <div className="flex items-start justify-between gap-4 mb-4">
             <div className="flex items-center gap-3">
@@ -240,7 +240,7 @@ export function HeroCasePreview() {
             <span className="font-semibold text-[#F3F6FA]">Learn it. Do it. Prove it.</span>
           </div>
           <span className="font-mono text-[#34D399] tabular-nums">
-            36 Cases · 12 Articles · 360-Q Exam
+            33 Cases · 12 Articles · 360-Q Exam
           </span>
         </div>
       </div>

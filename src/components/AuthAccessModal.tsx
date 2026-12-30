@@ -46,12 +46,31 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
     if (!open) return;
     setPortal(initialPortal);
     setMode('signin');
+    setEmail('');
     setPassword('');
     setConfirmPassword('');
     setShowPassword(false);
     setError('');
     setResetSent(false);
   }, [open, initialPortal]);
+
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setError('');
+    setResetSent(false);
+  };
+
+  const switchPortal = (nextPortal: UserRole) => {
+    setPortal(nextPortal);
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setError('');
+    setResetSent(false);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -150,7 +169,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-[#16191F] border border-[#2A303B] rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5 my-auto"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#16191F] border border-[#2A303B] rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto"
       >
         <div className="flex items-start justify-between gap-4">
           <ArzonBrandLockup theme="dark" fullWallpaper compact />
@@ -165,7 +184,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
           </button>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <p className="text-xs font-medium text-[#38BDF8] inline-flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5 shrink-0" />
             {isAdminPortal ? 'Admin Portal (incl. Trainer & Mentor)' : 'Student Portal'}
@@ -184,6 +203,8 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
           <p className="text-xs text-[#A3ADBC] leading-relaxed">
             {mode === 'reset'
               ? 'Enter your account email and we will send a secure password reset link.'
+              : isAdminPortal && mode === 'signup'
+              ? 'Admin & Trainer accounts require email verification and Super Admin approval before accessing any student data.'
               : 'Each account is permanently locked to either Student or Admin once created.'}
           </p>
         </div>
@@ -195,10 +216,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
               <button
                 type="button"
                 disabled={isWorking}
-                onClick={() => {
-                  setMode('signin');
-                  setError('');
-                }}
+                onClick={() => switchMode('signin')}
                 className={`btn-tactile py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   mode === 'signin'
                     ? 'bg-[#38BDF8] text-[#08111A]'
@@ -210,10 +228,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
               <button
                 type="button"
                 disabled={isWorking}
-                onClick={() => {
-                  setMode('signup');
-                  setError('');
-                }}
+                onClick={() => switchMode('signup')}
                 className={`btn-tactile py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   mode === 'signup'
                     ? 'bg-[#38BDF8] text-[#08111A]'
@@ -253,11 +268,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
             </div>
             <button
               type="button"
-              onClick={() => {
-                setMode('signin');
-                setResetSent(false);
-                setError('');
-              }}
+              onClick={() => switchMode('signin')}
               className="btn-tactile w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#08111A] bg-[#38BDF8] rounded-lg hover:bg-[#7DD3FC] cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -265,7 +276,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             <div>
               <label htmlFor="auth-email" className="block text-xs font-medium text-[#CBD5E1] mb-1.5">
                 Email Address
@@ -294,11 +305,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
                   {mode === 'signin' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setMode('reset');
-                        setError('');
-                        setResetSent(false);
-                      }}
+                      onClick={() => switchMode('reset')}
                       className="text-xs font-medium text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer"
                     >
                       Forgot password?
@@ -310,6 +317,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    minLength={mode === 'signup' ? 8 : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={mode === 'signup' ? 'Minimum 8 characters' : 'Enter your password'}
@@ -326,7 +334,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
                   </button>
                 </div>
                 {mode === 'signup' && (
-                  <p className="text-[11px] text-[#94A3B8] mt-1.5">
+                  <p className="text-[11px] text-[#94A3B8] mt-1">
                     Use at least 8 characters. We will send a verification link before opening onboarding.
                   </p>
                 )}
@@ -348,6 +356,9 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
                   className="w-full px-3.5 py-2.5 text-sm border border-[#2A303B] rounded-lg bg-[#0F1114] text-[#F3F6FA] placeholder-[#7A8597] focus:border-[#38BDF8] focus:outline-none"
                   required
                 />
+                {confirmPassword.length > 0 && password !== confirmPassword && (
+                  <p className="text-[11px] text-[#FB7185] mt-1">Passwords do not match.</p>
+                )}
               </div>
             )}
 
@@ -383,10 +394,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
             {mode === 'reset' && (
               <button
                 type="button"
-                onClick={() => {
-                  setMode('signin');
-                  setError('');
-                }}
+                onClick={() => switchMode('signin')}
                 className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-[#A3ADBC] hover:text-[#F3F6FA] cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -402,10 +410,7 @@ export function AuthAccessModal({ open, initialPortal, onClose }: AuthAccessModa
             <button
               type="button"
               disabled={isWorking}
-              onClick={() => {
-                setPortal(isAdminPortal ? 'student' : 'admin');
-                setError('');
-              }}
+              onClick={() => switchPortal(isAdminPortal ? 'student' : 'admin')}
               className="font-semibold text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer whitespace-nowrap"
             >
               Switch to {isAdminPortal ? 'Student' : 'Admin'}
